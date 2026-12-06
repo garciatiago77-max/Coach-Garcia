@@ -1,25 +1,30 @@
-const CACHE='coach-garcia-v2.9';
-const ASSETS=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
+const C='coach-garcia-v3.0';
+const F=['./','./index.html','./manifest.json','./version.json','./icon-192.png','./icon-512.png'];
+
 self.addEventListener('install',event=>{
- event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));
- self.skipWaiting();
+  event.waitUntil(caches.open(C).then(cache=>cache.addAll(F)));
+  self.skipWaiting();
 });
+
 self.addEventListener('activate',event=>{
- event.waitUntil((async()=>{
-  const keys=await caches.keys();
-  await Promise.all(keys.filter(k=>k.startsWith('coach-garcia-')&&k!==CACHE).map(k=>caches.delete(k)));
-  await self.clients.claim();
- })());
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==C).map(key=>caches.delete(key)))));
+  self.clients.claim();
 });
+
+self.addEventListener('message',event=>{
+  if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();
+});
+
 self.addEventListener('fetch',event=>{
- const req=event.request;
- if(req.method!=='GET'||new URL(req.url).origin!==self.location.origin)return;
- // Network-first for navigation and code; offline fallback only.
- event.respondWith((async()=>{
-  try{
-   const response=await fetch(req,{cache:'no-store'});
-   if(response.ok){const cache=await caches.open(CACHE);cache.put(req,response.clone()).catch(()=>{});}
-   return response;
-  }catch(err){return await caches.match(req)||((req.mode==='navigate')?await caches.match('./index.html'):undefined)||Response.error();}
- })());
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||url.origin!==self.location.origin)return;
+  event.respondWith(
+    fetch(event.request).then(response=>{
+      if(response&&response.ok){
+        const copy=response.clone();
+        caches.open(C).then(cache=>cache.put(event.request,copy));
+      }
+      return response;
+    }).catch(()=>caches.match(event.request).then(hit=>hit||caches.match('./index.html')))
+  );
 });
