@@ -449,7 +449,11 @@ function vSettings(){
   h+=`<button class="btn sec" data-a="rtAdd">+ Nova ficha de corrida</button>
   <h3>Backup</h3><div class="card"><div class="mut" style="margin-bottom:10px">Cópia extra de segurança, além da nuvem.</div>
    <button class="btn" data-a="exp">Exportar backup (JSON)</button><label class="btn sec" style="display:block;text-align:center;margin-top:8px">Restaurar backup<input type="file" accept=".json,application/json" data-c="imp" style="display:none"></label></div>
-  <h3>Zona de risco</h3><button class="btn red" data-a="wipe">Apagar todos os dados</button><div class="mut" style="text-align:center;margin:16px 0">Coach Garcia v2.8</div>`;
+  <h3>Atualizações</h3><div class="card">
+  <div id="update-status" class="mut" role="status" aria-live="polite">Versão instalada: 2.9. Verificação automática ao conectar à internet.</div>
+  <button class="btn sec" type="button" data-a="checkUpdate" style="margin-top:10px">↻ Atualizar versão</button>
+  </div>
+  <h3>Zona de risco</h3><button class="btn red" data-a="wipe">Apagar todos os dados</button><div class="mut" style="text-align:center;margin:16px 0">Coach Garcia v2.9</div>`;
   return h;
 }
 
@@ -559,6 +563,7 @@ function endDragEdit(ev){if(!dragEdit)return;const {id,from,to}=dragEdit;dragEdi
 }
 document.addEventListener('pointerup',endDragEdit);
 document.addEventListener('pointercancel',endDragEdit);
+document.addEventListener('click',ev=>{if(ev.target.closest('[data-a="checkUpdate"]')){ev.preventDefault();checkAppVersion(true);}});
 document.addEventListener('click',ev=>{const el=ev.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){ev.preventDefault();f(el.dataset,el)}});
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&UI.view==='login'&&(e.target.id==='lgPass'||e.target.id==='lgEmail'))A.login()});
@@ -584,22 +589,42 @@ saveLocal();
 SY.set(SY.auth?(localStorage.getItem(PK)?'pend':'ok'):'off');
 render();
 if(SY.auth)syncNow();
-// Verifica atualizações no mesmo endereço de instalação. Nunca limpa dados locais.
+// A verificação usa arquivo de versão independente do cache de interface.
+const APP_VERSION='2.9';
+let latestAvailable=null;
+function updateStatus(message){const el=document.getElementById('update-status');if(el)el.textContent=message;}
+async function checkAppVersion(manual=false){
+ if(!navigator.onLine){updateStatus('Sem internet. Versão instalada: '+APP_VERSION);return;}
+ if(manual)updateStatus('Procurando atualizações...');
+ try{
+  const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw Error('versão indisponível');
+  const info=await response.json();
+  const remote=String(info.version||'');
+  const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);return x.some((n,i)=>n>(y[i]||0)&&x.slice(0,i).every((v,j)=>v===(y[j]||0)));};
+  if(newer(remote,APP_VERSION)){
+   latestAvailable=remote;
+   updateStatus('Nova atualização disponível: versão '+remote);
+   if(manual&&confirm('Nova atualização disponível ('+remote+'). Atualizar agora?'))await applyAppUpdate();
+  }else{latestAvailable=null;updateStatus('Você está na versão mais recente ('+APP_VERSION+').');}
+ }catch(e){updateStatus('Não foi possível verificar agora. Tente novamente com internet.');}
+}
+async function applyAppUpdate(){
+ if(S.active){alert('Finalize ou cancele o treino atual antes de atualizar, para não perder informações não salvas.');return;}
+ try{
+  if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}
+  location.replace('./?updated='+Date.now());
+ }catch(e){updateStatus('Falha ao atualizar. Tente novamente.');}
+}
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
- let updateNotified=false;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   if(updateNotified)return;
-   updateNotified=true;
-   // A recarga é opcional para não interromper um treino nem gravações pendentes.
-   if(confirm('Uma nova versão do Coach Garcia está disponível. Atualizar agora?'))location.reload();
- });
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
-   const check=()=>{if(navigator.onLine)reg.update().catch(()=>{});};
-   check();setInterval(check,15*60*1000);
-   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-   window.addEventListener('online',check);
+  reg.update().catch(()=>{});
+  setInterval(()=>reg.update().catch(()=>{}),15*60*1000);
  }).catch(()=>{});
 }
+setTimeout(()=>checkAppVersion(false),1500);
+window.addEventListener('online',()=>checkAppVersion(false));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkAppVersion(false)});
 </script>
 </body>
 </html>
