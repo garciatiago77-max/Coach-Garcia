@@ -434,7 +434,7 @@ function vSettings(){
   S.templates.forEach(t=>{const open=UI.editTpl===t.id;
     h+=`<div class="card"><div class="row sp"><b>${esc(t.name)}</b><button class="btn sec sm" data-a="tplOpen" data-t="${t.id}">${open?'Fechar':'Editar'}</button></div>`;
     if(open){h+=`<label class="f">Nome da ficha</label><input type="text" value="${esc(t.name)}" data-c="tplName" data-t="${t.id}">`;
-      t.ex.forEach((e,i)=>{h+=`<div class="hrow dragrow" data-drag-t="${t.id}" data-drag-i="${i}" style="margin-top:8px"><div class="row"><button type="button" class="draghandle" data-drag-handle="1" aria-label="Arrastar exercício ${i+1} para mudar a ordem" title="Segure e arraste para reorganizar">☰</button><input type="text" value="${esc(e.name)}" data-c="tex" data-t="${t.id}" data-i="${i}" data-f="name"><button class="x" data-a="texDel" data-t="${t.id}" data-i="${i}">×</button></div>
+      t.ex.forEach((e,i)=>{h+=`<div class="hrow dragrow" data-drag-t="${t.id}" data-drag-i="${i}" style="margin-top:8px"><div class="row"><button type="button" class="draghandle" data-drag-handle="1" aria-label="Arrastar exercício" title="Arraste para reorganizar">☰</button><input type="text" value="${esc(e.name)}" data-c="tex" data-t="${t.id}" data-i="${i}" data-f="name"><button class="x" data-a="texDel" data-t="${t.id}" data-i="${i}">×</button></div>
         <div class="three" style="margin-top:6px">${[['sets','Séries'],['rmin','Reps mín'],['rmax','Reps máx']].map(([f,l])=>`<div><label class="f" style="margin-top:2px">${l}</label><input type="number" value="${e[f]}" data-c="tex" data-t="${t.id}" data-i="${i}" data-f="${f}"></div>`).join('')}</div></div>`});
       h+=`<div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="texAdd" data-t="${t.id}">+ Exercício</button><button class="btn red sm" data-a="tplDel" data-t="${t.id}">Excluir ficha</button></div><div class="mut" style="margin-top:6px">Reps mín/máx = 0 → série livre (sem progressão automática).</div>`}
     h+=`</div>`});
@@ -449,7 +449,7 @@ function vSettings(){
   h+=`<button class="btn sec" data-a="rtAdd">+ Nova ficha de corrida</button>
   <h3>Backup</h3><div class="card"><div class="mut" style="margin-bottom:10px">Cópia extra de segurança, além da nuvem.</div>
    <button class="btn" data-a="exp">Exportar backup (JSON)</button><label class="btn sec" style="display:block;text-align:center;margin-top:8px">Restaurar backup<input type="file" accept=".json,application/json" data-c="imp" style="display:none"></label></div>
-  <h3>Zona de risco</h3><button class="btn red" data-a="wipe">Apagar todos os dados</button><div class="mut" style="text-align:center;margin:16px 0">Coach Garcia v2.7</div>`;
+  <h3>Zona de risco</h3><button class="btn red" data-a="wipe">Apagar todos os dados</button><div class="mut" style="text-align:center;margin:16px 0">Coach Garcia v2.8</div>`;
   return h;
 }
 
@@ -537,35 +537,28 @@ const A={
  exp:()=>{const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='coach-garcia-backup-'+dkey()+'.json';document.body.appendChild(a);a.click();a.remove()},
  wipe:()=>{if(confirm('Apagar TODOS os treinos, corridas e fichas? Isso também apaga da nuvem.')&&confirm('Tem certeza? Isso não pode ser desfeito.')){S=defaults();save();go('home')}}
 };
-  // Reordenação por toque/mouse apenas no editor das fichas. Não altera histórico.
-  let dragEdit=null;
-  document.addEventListener('pointerdown',ev=>{
-    const handle=ev.target.closest('[data-drag-handle]');if(!handle||ev.button>0)return;
-    const row=handle.closest('[data-drag-t]');if(!row)return;
-    dragEdit={id:row.dataset.dragT,from:Number(row.dataset.dragI),to:Number(row.dataset.dragI),handle};
-    handle.setPointerCapture(ev.pointerId);
-    row.classList.add('drag-target');ev.preventDefault();
-  });
-  document.addEventListener('pointermove',ev=>{
-    if(!dragEdit)return;
-    const hit=document.elementFromPoint(ev.clientX,ev.clientY);
-    const row=hit&&hit.closest('[data-drag-t]');
-    if(!row||row.dataset.dragT!==dragEdit.id)return;
-    document.querySelectorAll('.dragrow.drag-target').forEach(x=>x.classList.remove('drag-target'));
-    row.classList.add('drag-target');dragEdit.to=Number(row.dataset.dragI);
-    ev.preventDefault();
-  },{passive:false});
-  function endDragEdit(ev){
-    if(!dragEdit)return;
-    const {id,from,to}=dragEdit;dragEdit=null;
-    document.querySelectorAll('.dragrow.drag-target').forEach(x=>x.classList.remove('drag-target'));
-    if(ev.type==='pointercancel'||from===to)return;
-    const t=tpl(id);if(!t||from<0||to<0||from>=t.ex.length||to>=t.ex.length)return;
-    const [exercise]=t.ex.splice(from,1);t.ex.splice(to,0,exercise);
-    save();render();toast('Ordem dos exercícios atualizada ✓');
-  }
-  document.addEventListener('pointerup',endDragEdit);
-  document.addEventListener('pointercancel',endDragEdit);
+// Arrastar fichas preserva IDs e histórico.
+let dragEdit=null;
+document.addEventListener('pointerdown',ev=>{
+ const h=ev.target.closest('[data-drag-handle]');if(!h||ev.button>0)return;
+ const r=h.closest('[data-drag-t]');if(!r)return;
+ dragEdit={id:r.dataset.dragT,from:+r.dataset.dragI,to:+r.dataset.dragI};
+ h.setPointerCapture(ev.pointerId);r.classList.add('drag-target');ev.preventDefault();
+});
+document.addEventListener('pointermove',ev=>{
+ if(!dragEdit)return;const r=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-drag-t]');
+ if(!r||r.dataset.dragT!==dragEdit.id)return;
+ document.querySelectorAll('.drag-target').forEach(x=>x.classList.remove('drag-target'));
+ r.classList.add('drag-target');dragEdit.to=+r.dataset.dragI;ev.preventDefault();
+},{passive:false});
+function endDragEdit(ev){if(!dragEdit)return;const {id,from,to}=dragEdit;dragEdit=null;
+ document.querySelectorAll('.drag-target').forEach(x=>x.classList.remove('drag-target'));
+ if(ev.type==='pointercancel'||from===to)return;
+ const t=tpl(id);if(!t||from<0||to<0||from>=t.ex.length||to>=t.ex.length)return;
+ const [e]=t.ex.splice(from,1);t.ex.splice(to,0,e);save();render();toast('Ordem atualizada ✓');
+}
+document.addEventListener('pointerup',endDragEdit);
+document.addEventListener('pointercancel',endDragEdit);
 document.addEventListener('click',ev=>{const el=ev.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){ev.preventDefault();f(el.dataset,el)}});
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&UI.view==='login'&&(e.target.id==='lgPass'||e.target.id==='lgEmail'))A.login()});
@@ -591,7 +584,22 @@ saveLocal();
 SY.set(SY.auth?(localStorage.getItem(PK)?'pend':'ok'):'off');
 render();
 if(SY.auth)syncNow();
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Verifica atualizações no mesmo endereço de instalação. Nunca limpa dados locais.
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+ let updateNotified=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(updateNotified)return;
+   updateNotified=true;
+   // A recarga é opcional para não interromper um treino nem gravações pendentes.
+   if(confirm('Uma nova versão do Coach Garcia está disponível. Atualizar agora?'))location.reload();
+ });
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+   const check=()=>{if(navigator.onLine)reg.update().catch(()=>{});};
+   check();setInterval(check,15*60*1000);
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+   window.addEventListener('online',check);
+ }).catch(()=>{});
+}
 </script>
 </body>
 </html>
