@@ -1,5 +1,1 @@
-{
-  "version": "3.0",
-  "released": "2026-12-06",
-  "notes": "Metas corporais, evolução de peso e gordura e reordenação por setas."
-}
+{"version":"3.1","released":"2026-12-11","notes":"Cadastro de exercícios com inclusão, edição, ordem alfabética e vínculo preservado com o histórico."}
